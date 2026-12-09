@@ -133,8 +133,11 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 32px
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button{min-height:40px;padding:0 10px;border-radius:8px;border:1.5px solid var(--rule);background:transparent;font-size:14px;display:inline-flex;align-items:center;gap:6px;color:var(--ink2)}
 .seg button[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);font-weight:700;background:var(--sheet)}
-.sweep-btns{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+.sweep-btns{display:grid;gap:8px}
+.sweep-btns.two{grid-template-columns:auto minmax(0,1fr);margin:0 0 14px}
 .sweep-btns .btn{min-height:48px;padding:4px 12px;line-height:1.15}
+.grp{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0 7px;border-bottom:1px solid var(--rule);font:700 12px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
+.grp .n{letter-spacing:0;font-weight:400;color:var(--ink2);font-variant-numeric:tabular-nums}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;margin:26px 0 0;padding:12px 0 0;border-top:1px solid var(--rule);font-size:13px;color:var(--ink2)}
 .key span{display:inline-flex;align-items:center;gap:5px}
 .key svg{width:20px;height:20px}
@@ -165,8 +168,9 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 32px
   <section id="sweep" hidden aria-label="Move unfinished tasks">
     <div class="sec-head"><h2>Move unfinished</h2><span id="sweep-count" class="sec-count"></span></div>
     <div class="sweep-btns">
-      <button type="button" id="sweep-pick" class="btn">Choose tasks</button>
       <button type="button" id="sweep-all" class="btn primary">Move all</button>
+      <button type="button" id="sweep-list" class="btn">Move all to the task list</button>
+      <button type="button" id="sweep-pick" class="btn">Choose tasks</button>
     </div>
   </section>
   <div class="key" id="key" aria-label="Key to the marks"></div>
@@ -186,6 +190,10 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 32px
     <button type="submit" id="add-list-btn" class="btn primary" disabled>Add</button>
   </form>
   <div class="chips" id="chips-list" role="group" aria-label="Show category"></div>
+  <div id="list-bulk" class="sweep-btns two" hidden>
+    <button type="button" id="list-pick" class="btn">Choose tasks</button>
+    <button type="button" id="list-all" class="btn">Bring all to today</button>
+  </div>
   <div id="list-items" class="rows" role="list"></div>
   <div class="sec-head"><h2>Tabled</h2><span id="tabled-count" class="sec-count"></span></div>
   <p class="hint">Set aside for now. Bring one back when it matters again.</p>
@@ -261,8 +269,12 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 32px
 .pickrow{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:start;min-height:54px;border-bottom:1px solid var(--rule);padding:13px 0 0;cursor:pointer}
 .pickrow input{width:24px;height:24px;margin:0 0 0 2px;accent-color:var(--ink)}
 .pickrow .t{overflow-wrap:anywhere}
-.sheet-foot{position:sticky;bottom:0;background:var(--sheet);padding:12px 0 2px}
+.sheet-foot{position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom,0px));margin-bottom:calc(-22px - env(safe-area-inset-bottom,0px));background:var(--sheet);border-top:1px solid var(--rule);padding:12px 0 calc(22px + env(safe-area-inset-bottom,0px))}
 .sheet-foot .btn{width:100%}
+.sheet-foot .hint{margin:0 0 8px}
+.foot-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.foot-btns .btn{min-height:48px;padding:4px 10px;line-height:1.15}
+.sheet .chips{margin:0 0 4px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--ink);color:var(--paper);border-radius:10px;padding:6px 8px 6px 16px;min-height:48px;display:flex;align-items:center;gap:10px;font-size:15px;width:max-content;max-width:calc(100% - 32px);box-shadow:0 6px 22px rgba(0,0,0,.28)}
 .toast button{min-height:36px;padding:0 12px;border-radius:7px;border:1.5px solid var(--paper);background:transparent;color:var(--paper);font-weight:700;font-size:14px}
 .toast span{padding-right:8px}
@@ -276,7 +288,8 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 32px
 'use strict';
 
 var CATS=[{id:'work',label:'Work'},{id:'thrivel',label:'Thrivel'},{id:'personal',label:'Personal'}];
-var CAT={};CATS.forEach(function(c){CAT[c.id]=c;});
+var CAT={},CAT_POS={};CATS.forEach(function(c,i){CAT[c.id]=c;CAT_POS[c.id]=i;});
+function byCat(a,b){return (CAT_POS[a.cat]-CAT_POS[b.cat])||(a.created-b.created);}
 var STATUSES=['open','done','partial','retired','moved'];
 var DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
 var LIVE_DAYS=120;
@@ -356,7 +369,7 @@ var S={
   oldest:null, olderDone:false, loadingOlder:false,
   writing:0, fresh:false, slow:false, deadWhy:'',
   undo:null, flash:null, orphans:[],
-  lastBackup:0, hideInstall:false, seenToday:''
+  lastBackup:0, hideInstall:false, tidied:false, seenToday:''
 };
 var pending=new Map(), chains=new Map(), col=null, unsub=null, lastStamp=0, toastTimer=0, sheetReturn=null;
 
@@ -410,9 +423,41 @@ function loadPrefs(){
     if(CAT[o.lastCat])S.lastCat=o.lastCat;
     if(Number(o.lastBackup)>0)S.lastBackup=Number(o.lastBackup);
     S.hideInstall=!!o.hideInstall;
+    S.tidied=!!o.tidied;
   }catch(e){}
 }
-function savePrefs(){try{localStorage.setItem(LS_PREF,JSON.stringify({filter:S.filter,lastCat:S.lastCat,lastBackup:S.lastBackup,hideInstall:S.hideInstall}));}catch(e){}}
+function savePrefs(){try{localStorage.setItem(LS_PREF,JSON.stringify({filter:S.filter,lastCat:S.lastCat,lastBackup:S.lastBackup,hideInstall:S.hideInstall,tidied:S.tidied}));}catch(e){}}
+
+/* One-time repair for tasks moved before days ahead stopped keeping crossed-off rows.
+   A row counts only if the day it sits on had not arrived yet when the task left it.
+   The saved tasks as they were are kept under LS_DATA+'.before-tidy'. */
+function tidyAhead(){
+  if(S.tidied)return;
+  var m=S.server,n=0,raw=null;
+  try{raw=localStorage.getItem(LS_DATA);}catch(e){}
+  Array.from(m.values()).filter(function(r){return r.status==='moved'&&r.movedTo&&isDate(r.day);})
+    .sort(function(a,b){return a.day<b.day?1:a.day>b.day?-1:0;})
+    .forEach(function(r0){
+      var r=m.get(r0.id);if(!r||r.status!=='moved')return;
+      var root=r.root||r.id,succ=null,pred=null;
+      m.forEach(function(x){
+        if(x.id===r.id||(x.root||x.id)!==root)return;
+        if(x.from===r.day&&x.created>r.created&&(!succ||x.created<succ.created))succ=x;
+        if(isDate(r.from)&&x.day===r.from&&x.movedTo===r.day&&(x.status==='moved'||x.status==='partial'))pred=x;
+      });
+      var when=toStr(new Date(succ?succ.created:r.updated));
+      if(!(r.day>when))return;                       /* the day had arrived: a real record, keep it */
+      if(pred&&pred.day===r.movedTo)return;          /* went out and came back: leave as it is */
+      m.delete(r.id);n++;
+      if(pred)m.set(pred.id,copyWith(pred,{movedTo:r.movedTo}));
+      if(succ)m.set(succ.id,copyWith(succ,{from:r.from||null,carried:Math.max(0,(succ.carried||0)-(pred||isDate(r.movedTo)?1:0))}));
+    });
+  if(n){
+    try{if(raw&&!localStorage.getItem(LS_DATA+'.before-tidy'))localStorage.setItem(LS_DATA+'.before-tidy',raw);}catch(e){}
+    if(!saveLocal())return;
+  }
+  S.tidied=true;savePrefs();
+}
 
 function reconcile(id){
   var p=pending.get(id);if(!p||!p.settled)return;
@@ -491,6 +536,45 @@ function setStatus(id,status){
   S.flash=id;
   commit([{id:id,before:t,after:copyWith(t,patch)}],label);
 }
+/* A crossed-off row records a day that has arrived. A task that leaves a day still ahead takes its row with it,
+   and the row it was carried from points at the new place instead. */
+function carriedFrom(t,seen){
+  if(!t||!isDate(t.from)||!isDate(t.day))return null;
+  var root=t.root||t.id,hit=null,gap=0;
+  allTasks().forEach(function(p){
+    if(seen[p.id]||(p.root||p.id)!==root||p.day!==t.from||p.movedTo!==t.day)return;
+    if(p.status!=='moved'&&p.status!=='partial')return;
+    var g=Math.abs((p.updated||0)-(t.created||0));
+    if(!hit||g<gap){hit=p;gap=g;}
+  });
+  return hit;
+}
+function liftChanges(t,dest){
+  var today=todayStr(),ch=[],cur=t,from=t.from||null,hops=0,kept=false,seen={},p;
+  seen[t.id]=1;
+  while(hops<60&&(p=carriedFrom(cur,seen))){
+    seen[p.id]=1;hops++;
+    if(p.day===dest){   /* going back to the day it left: reopen it there */
+      var back=p.status==='partial'?{movedTo:null}:{status:'open',movedTo:null};
+      back.text=t.text;back.cat=t.cat;
+      ch.push({id:p.id,before:p,after:copyWith(p,back)});
+      ch.push({id:t.id,before:t,after:null});
+      return ch;
+    }
+    if(p.day>today&&p.status==='moved'){ch.push({id:p.id,before:p,after:null});cur=p;from=p.from||null;continue;}
+    ch.push({id:p.id,before:p,after:copyWith(p,{movedTo:dest})});kept=true;break;
+  }
+  ch.push({id:t.id,before:t,after:copyWith(t,{day:dest,status:'open',movedTo:null,big3:false,slot:0,from:from,
+    carried:Math.max(0,(t.carried||0)-hops+(kept&&isDate(dest)?1:0))})});
+  return ch;
+}
+function landedOn(ch,dest){
+  for(var i=ch.length-1;i>=0;i--){
+    var a=ch[i].after;
+    if(a&&a.day===dest&&!a.movedTo&&(a.status==='open'||a.status==='partial'))return a;
+  }
+  return null;
+}
 function moveChanges(t,dest){
   if(!t||t.day===dest)return [];
   if(!isDate(t.day)){
@@ -498,6 +582,7 @@ function moveChanges(t,dest){
     if(!isDate(dest)){patch.big3=false;patch.slot=0;}
     return [{id:t.id,before:t,after:copyWith(t,patch)}];
   }
+  if(t.status==='open'&&t.day>todayStr())return liftChanges(t,dest);
   var orig=copyWith(t,t.status==='partial'?{movedTo:dest}:{status:'moved',movedTo:dest});
   var copy=make({text:t.text,cat:t.cat,day:dest,from:t.day,carried:(t.carried||0)+(isDate(dest)?1:0),root:t.root||t.id});
   return [{id:t.id,before:t,after:orig},{id:copy.id,before:null,after:copy}];
@@ -517,7 +602,7 @@ function pendingFor(D){
   S.tasks.forEach(function(t){
     if(isDate(t.day)&&t.day<D&&(t.status==='open'||(t.status==='partial'&&!t.movedTo)))out.push(t);
   });
-  out.sort(function(a,b){return a.day<b.day?1:a.day>b.day?-1:a.created-b.created;});
+  out.sort(function(a,b){return a.day<b.day?1:a.day>b.day?-1:byCat(a,b);});
   return out;
 }
 function bringAll(D,list){
@@ -542,6 +627,16 @@ function moveMany(list,dest){
   S.flash=null;
   commit(ch,'Moved '+n+(n===1?' task':' tasks')+' to '+nearName(dest));
 }
+function bringMany(list,dest){
+  var ch=[],n=0;
+  list.forEach(function(t){
+    var cur=getTask(t.id);
+    if(cur&&cur.day==='list'){ch=ch.concat(moveChanges(cur,dest));n++;}
+  });
+  if(!n)return;
+  S.flash=null;
+  commit(ch,'Brought '+n+(n===1?' task':' tasks')+' to '+nearName(dest));
+}
 function makeBig3(id,day){
   var t=getTask(id);if(!t)return;
   var slot=freeSlot(day,id);
@@ -549,7 +644,8 @@ function makeBig3(id,day){
   var ch;
   if(isDate(t.day)&&t.day!==day){
     ch=moveChanges(t,day);
-    ch[1].after.big3=true;ch[1].after.slot=slot;
+    var land=landedOn(ch,day);
+    if(land){land.big3=true;land.slot=slot;}
   }else{
     var patch={day:day,big3:true,slot:slot};
     if(!isDate(t.day)){patch.status='open';patch.movedTo=null;}
@@ -632,6 +728,18 @@ function renderSegs(){
   });
 }
 function passFilter(t){return S.filter==='all'||t.cat===S.filter;}
+function filterWord(){return S.filter==='all'?'':' '+CAT[S.filter].label;}
+function grpHead(cat,n){
+  return h('div',{class:'grp','aria-hidden':'true'},h('span',{class:'cat','data-cat':cat,text:CAT[cat].label}),h('span',{class:'n',text:String(n)}));
+}
+/* Rows arrive sorted by category. A heading goes above each one when more than one is showing. */
+function groupedInto(el,arr,rowFn){
+  var heads=arr.some(function(t){return t.cat!==arr[0].cat;}),last='';
+  arr.forEach(function(t){
+    if(heads&&t.cat!==last){last=t.cat;el.append(grpHead(t.cat,arr.filter(function(x){return x.cat===t.cat;}).length));}
+    el.append(rowFn(t));
+  });
+}
 
 /* ---------- day view ---------- */
 function renderToday(){
@@ -668,12 +776,12 @@ function renderToday(){
   var doneN=big.filter(function(t){return t.status==='done';}).length;
   $('big3-count').textContent=big.length?doneN+' of '+big.length+' done':'';
 
-  var others=dayTasks.filter(function(t){return !t.big3;}).sort(function(a,b){return a.created-b.created;});
+  var others=dayTasks.filter(function(t){return !t.big3;}).sort(byCat);
   var shown=others.filter(passFilter);
   var ol=$('others');clear(ol);
   if(!S.ready)ol.append(h('p',{class:'empty',text:S.mode==='dead'?'Your saved tasks could not be loaded.':'Loading your planner'}));
   else if(!shown.length)ol.append(h('p',{class:'empty',text:others.length?'Nothing in this category on this day.':(big.length?'Nothing else written for this day.':'Pick the three tasks that matter most, then write anything else here.')}));
-  else shown.forEach(function(t){ol.append(taskRow(t,'day'));});
+  else groupedInto(ol,shown,function(t){return taskRow(t,'day');});
   var openN=others.filter(function(t){return t.status==='open'||(t.status==='partial'&&!t.movedTo);}).length;
   $('others-count').textContent=others.length?openN+' open of '+others.length:'';
 
@@ -697,15 +805,21 @@ function renderToday(){
     carry.append(list);
   }
 
-  var unf=S.ready?unfinishedOn(D):[];
+  var unf=S.ready?unfinishedOn(D).filter(passFilter):[];
   var dest=D>=today?addDays(D,1):today;
   $('sweep').hidden=!unf.length;
   if(unf.length){
-    $('sweep-count').textContent=unf.length+' not done';
-    var allBtn=$('sweep-all');
-    allBtn.textContent=(unf.length===1?'Move it to ':'Move all '+unf.length+' to ')+nearName(dest);
+    var fw=filterWord(),lead=unf.length===1?'Move it to ':'Move all '+unf.length+fw+' to ';
+    $('sweep-count').textContent=unf.length+fw+' not done';
+    var allBtn=$('sweep-all'),listBtn=$('sweep-list');
+    allBtn.textContent=lead+nearName(dest);
     allBtn.onclick=function(){moveMany(unf,dest);};
-    $('sweep-pick').onclick=function(e){openSweep(D,dest,e.currentTarget);};
+    listBtn.textContent=lead+'the task list';
+    listBtn.onclick=function(){moveMany(unf,'list');};
+    $('sweep-pick').onclick=function(e){
+      openBulk({title:'Choose tasks to move',sub:'From '+shortDay(D),items:unf,run:moveMany,
+        dests:[{dest:dest,text:'To '+nearName(dest)},{dest:'list',text:'To the task list'}]},e.currentTarget);
+    };
   }
 }
 
@@ -715,21 +829,30 @@ function renderList(){
   var today=todayStr();
   var list=[],tabled=[];
   S.tasks.forEach(function(t){if(t.day==='list')list.push(t);else if(t.day==='tabled')tabled.push(t);});
-  var byMade=function(a,b){return a.created-b.created;};
-  list.sort(byMade);tabled.sort(byMade);
+  list.sort(byCat);tabled.sort(byCat);
   var el=$('list-items');clear(el);
   var shown=list.filter(passFilter);
+  var bulk=$('list-bulk');
+  bulk.hidden=!S.ready||shown.length<2;
+  if(!bulk.hidden){
+    $('list-all').textContent='Bring all '+shown.length+filterWord()+' to today';
+    $('list-all').onclick=function(){bringMany(shown,today);};
+    $('list-pick').onclick=function(e){
+      openBulk({title:'Choose tasks to bring',sub:'From the task list',items:shown,run:bringMany,
+        dests:[{dest:today,text:'To today'},{dest:addDays(today,1),text:'To tomorrow'}]},e.currentTarget);
+    };
+  }
   if(!S.ready)el.append(h('p',{class:'empty',text:'Loading your planner'}));
   else if(!shown.length)el.append(h('p',{class:'empty',text:list.length?'Nothing in this category on the list.':'The list is empty. Write tasks here that do not have a day yet.'}));
-  else shown.forEach(function(t){
-    el.append(taskRow(t,'list',h('button',{type:'button',class:'btn small act',text:'To today','aria-label':'Bring to today: '+t.text,onclick:function(){move(t.id,today);}})));
+  else groupedInto(el,shown,function(t){
+    return taskRow(t,'list',h('button',{type:'button',class:'btn small act',text:'To today','aria-label':'Bring to today: '+t.text,onclick:function(){move(t.id,today);}}));
   });
   var te=$('tabled-items');clear(te);
   var tshown=tabled.filter(passFilter);
   $('tabled-count').textContent=tabled.length?String(tabled.length):'';
   if(!tshown.length)te.append(h('p',{class:'empty',text:tabled.length?'Nothing tabled in this category.':'Nothing is tabled.'}));
-  else tshown.forEach(function(t){
-    te.append(taskRow(t,'tabled',h('button',{type:'button',class:'btn small act',text:'Bring back','aria-label':'Put back on the task list: '+t.text,onclick:function(){move(t.id,'list');}})));
+  else groupedInto(te,tshown,function(t){
+    return taskRow(t,'tabled',h('button',{type:'button',class:'btn small act',text:'Bring back','aria-label':'Put back on the task list: '+t.text,onclick:function(){move(t.id,'list');}}));
   });
 }
 
@@ -772,7 +895,7 @@ function renderHistory(){
     if(!rows.length)return;
     if(made>=S.histShown){more=true;return;}
     made++;
-    rows.sort(function(a,b){return (b.big3-a.big3)||(a.big3?(a.slot||9)-(b.slot||9):0)||a.created-b.created;});
+    rows.sort(function(a,b){return (b.big3-a.big3)||(a.big3?(a.slot||9)-(b.slot||9):byCat(a,b))||a.created-b.created;});
     var c={done:0,partial:0,moved:0,retired:0,open:0};
     all.forEach(function(t){c[t.status]++;});
     var big=all.filter(function(t){return t.big3;});
@@ -905,28 +1028,51 @@ function openTaskSheet(id,returnTo){
     sh.append(acts);
   },returnTo);
 }
-function openSweep(D,dest,returnTo){
-  var items=unfinishedOn(D);if(!items.length)return;
+/* Pick several tasks, then send them to one of two places. o: {title, sub, items, dests:[{dest,text}], run(chosen,dest)} */
+function openBulk(o,returnTo){
+  var items=o.items.slice().sort(byCat);if(!items.length)return;
+  var cats=CATS.filter(function(c){return items.some(function(t){return t.cat===c.id;});});
+  var inSet=function(c){return items.filter(function(t){return c==='all'||t.cat===c;});};
   openSheet(function(sh){
-    sh.append(sheetTop('Choose tasks to move','From '+shortDay(D)+' to '+nearName(dest)));
-    var picked=new Set();
-    var btn=h('button',{type:'button',class:'btn primary',disabled:true,text:'Choose at least one task'});
+    sh.append(sheetTop(o.title,o.sub));
+    var picked=new Set(),boxes=[],quick=[];
+    var note=h('p',{class:'hint',role:'status'});
+    var btns=o.dests.map(function(d,i){
+      return h('button',{type:'button',class:'btn'+(i?'':' primary'),disabled:true,text:d.text,onclick:function(){
+        var chosen=items.filter(function(t){return picked.has(t.id);});
+        closeSheet();o.run(chosen,d.dest);
+      }});
+    });
     var paint=function(){
-      btn.disabled=!picked.size;
-      btn.textContent=picked.size?'Move '+picked.size+' to '+nearName(dest):'Choose at least one task';
+      boxes.forEach(function(b){b.el.checked=picked.has(b.id);});
+      quick.forEach(function(q){q.el.setAttribute('aria-pressed',String(inSet(q.c).every(function(t){return picked.has(t.id);})));});
+      note.textContent=picked.size?picked.size+' chosen':'Choose at least one task';
+      btns.forEach(function(b){b.disabled=!picked.size;});
     };
-    var list=h('div',{class:'acts',style:'margin-top:0'});
+    if(items.length>1){
+      sh.append(h('p',{class:'hint',text:cats.length>1?'Tap a category to choose all of it.':'Tap All to choose every task.'}));
+      var bar=h('div',{class:'chips',role:'group','aria-label':'Choose a whole category'});
+      [{id:'all',label:'All'}].concat(cats.length>1?cats:[]).forEach(function(c){
+        var el=h('button',{type:'button',class:'chip','data-cat':c.id==='all'?null:c.id,'aria-pressed':'false',text:c.label,onclick:function(){
+          var set=inSet(c.id),on=set.every(function(t){return picked.has(t.id);});
+          set.forEach(function(t){if(on)picked.delete(t.id);else picked.add(t.id);});
+          paint();
+        }});
+        quick.push({c:c.id,el:el});bar.append(el);
+      });
+      sh.append(bar);
+    }
+    var list=h('div',{class:'acts',style:'margin-top:0'}),last='';
     items.forEach(function(t,i){
-      var cb=h('input',{type:'checkbox',id:'sw-'+i});
+      if(cats.length>1&&t.cat!==last){last=t.cat;list.append(grpHead(t.cat,inSet(t.cat).length));}
+      var cb=h('input',{type:'checkbox',id:'bk-'+i});
       cb.addEventListener('change',function(){if(cb.checked)picked.add(t.id);else picked.delete(t.id);paint();});
-      list.append(h('label',{class:'pickrow',for:'sw-'+i},cb,h('div',null,h('div',{class:'t',text:t.text}),metaLine(t,'sweep'))));
+      boxes.push({id:t.id,el:cb});
+      list.append(h('label',{class:'pickrow',for:'bk-'+i},cb,h('div',null,h('div',{class:'t',text:t.text}),metaLine(t,'sweep'))));
     });
     sh.append(list);
-    btn.addEventListener('click',function(){
-      var chosen=items.filter(function(t){return picked.has(t.id);});
-      closeSheet();moveMany(chosen,dest);
-    });
-    sh.append(h('div',{class:'sheet-foot'},btn));
+    sh.append(h('div',{class:'sheet-foot'},note,h('div',{class:'foot-btns'},btns)));
+    paint();
   },returnTo);
 }
 function openChooser(D,returnTo){
@@ -953,8 +1099,7 @@ function openChooser(D,returnTo){
       else if(t.day==='list')list.push(t);
     });
     var early=D>=today?pendingFor(D):[];
-    var byMade=function(a,b){return a.created-b.created;};
-    same.sort(byMade);list.sort(byMade);
+    same.sort(byCat);list.sort(byCat);
     var group=function(title,arr,note){
       if(!arr.length)return;
       sh.append(h('h3',{class:'sub',text:title}));
@@ -1220,6 +1365,7 @@ function startLocal(){
   S.mode='local';
   var m=new Map();loadLocal().forEach(function(t){m.set(t.id,t);});
   S.server=m;S.olderDone=true;S.fresh=true;
+  tidyAhead();
   rebuild();setReady(true);renderBanner();render();
 }
 function listen(narrow){

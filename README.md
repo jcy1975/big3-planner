@@ -3,9 +3,10 @@
 A daily planner built around three priority tasks per day.
 
 - Choose a BIG 3 each day, plus anything else for that day.
-- Mark tasks done, partly done, retired, or moved. Moved tasks are crossed off where they were.
+- Mark tasks done, partly done, retired, or moved. Moved tasks are crossed off on the day they were moved, and never on a later day.
 - Bring unfinished tasks forward one at a time or all at once.
-- Categories: Work, Thrivel, Personal.
+- Move all or chosen tasks from a day to the task list, and bring all or chosen tasks from the task list to a day. A whole category can be chosen at once.
+- Categories: Work, Thrivel, Personal. Tasks are grouped by category.
 - A running task list, a tabled list, and a history of past days.
 
 ## Where the tasks live
