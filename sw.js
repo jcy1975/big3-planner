@@ -1,5 +1,5 @@
 /* BIG 3 Planner: keeps the app itself available offline. Your tasks are not stored here. */
-const CACHE = 'big3-9b0767b5a4';
+const CACHE = 'big3-d4be244ec6';
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "fonts/zilla-slab-latin-500-normal.woff2", "fonts/zilla-slab-latin-700-normal.woff2", "fonts/atkinson-hyperlegible-latin-400-normal.woff2", "fonts/atkinson-hyperlegible-latin-700-normal.woff2"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

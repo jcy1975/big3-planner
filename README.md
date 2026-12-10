@@ -7,6 +7,7 @@ A daily planner built around three priority tasks per day.
 - Bring unfinished tasks forward one at a time or all at once.
 - Move all or chosen tasks from a day to the task list, and bring all or chosen tasks from the task list to a day. A whole category can be chosen at once.
 - Categories: Work, Thrivel, Personal. Tasks are grouped by category.
+- Reorder a day: tap Reorder, then drag a grip. Tasks stay within their category and the BIG 3 can trade places. Move up and Move down are also in each task's menu.
 - A running task list, a tabled list, and a history of past days.
 
 ## Where the tasks live
