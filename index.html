@@ -26,8 +26,8 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#0E1422;--sheet:#161E30;--ink:#E9EDF5;--ink2:#9CA8BF;--rule:#2C3752;--tab:#F2B21B;--done:#5CCB98;--done-bg:#15362A;--part:#F0B35A;--part-bg:#3A2B10;--ret:#98A1B6;--ret-bg:#232C41;--danger:#FF8A80;--work:#8DB2FF;--thrivel:#5FD3B0;--personal:#E797D0;--shade:rgba(0,0,0,.62);color-scheme:dark}}
 :root[data-theme="dark"]{--paper:#0E1422;--sheet:#161E30;--ink:#E9EDF5;--ink2:#9CA8BF;--rule:#2C3752;--tab:#F2B21B;--done:#5CCB98;--done-bg:#15362A;--part:#F0B35A;--part-bg:#3A2B10;--ret:#98A1B6;--ret-bg:#232C41;--danger:#FF8A80;--work:#8DB2FF;--thrivel:#5FD3B0;--personal:#E797D0;--shade:rgba(0,0,0,.62);color-scheme:dark}
 *{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.4 var(--body);-webkit-text-size-adjust:100%}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;top:0;right:0;bottom:0;left:0;margin:0;background:var(--paper);color:var(--ink);font:400 17px/1.4 var(--body);-webkit-text-size-adjust:100%}
 button,input{font:inherit;color:inherit}
 button{touch-action:manipulation;cursor:pointer}
 h1,h2,p{margin:0}
@@ -56,7 +56,7 @@ h1,h2,p{margin:0}
 .sync[data-state="bad"]::before{background:var(--danger)}
 .banner{margin:0 16px 8px;padding:10px 12px;border:1px solid var(--rule);border-left:4px solid var(--tab);background:var(--sheet);border-radius:4px;font-size:14px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .banner p{flex:1 1 220px}
-main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 32px}
+main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 16px 32px}
 .btn{min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--ink);background:transparent;font-weight:700;font-size:15px}
 .btn.primary{background:var(--ink);color:var(--paper)}
 .btn.small{min-height:36px;padding:0 12px;font-size:14px}
@@ -270,7 +270,7 @@ main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 16px 32px
 
 <style>
 .shade{position:fixed;inset:0;background:var(--shade);display:flex;align-items:flex-end;justify-content:center;z-index:20}
-.sheet{width:100%;max-width:680px;max-height:88%;overflow-y:auto;background:var(--sheet);border-radius:16px 16px 0 0;padding:14px 16px calc(22px + env(safe-area-inset-bottom,0px));outline:0}
+.sheet{width:100%;max-width:680px;max-height:88%;overflow-y:auto;overscroll-behavior:contain;background:var(--sheet);border-radius:16px 16px 0 0;padding:14px 16px calc(22px + env(safe-area-inset-bottom,0px));outline:0}
 .sheet textarea{width:100%;min-height:150px;border:1.5px solid var(--ink2);border-radius:8px;background:var(--paper);padding:10px 12px;font:400 16px/1.35 ui-monospace,Menlo,Consolas,monospace;color:inherit;margin-bottom:10px}
 .sheet-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
 .sheet-top h2{font:700 21px/1.2 var(--display);overflow-wrap:anywhere}
@@ -1516,6 +1516,30 @@ function wire(){
     if((t==='today'||t==='list'||t==='history')&&t!==S.tab){S.tab=t;S.sorting=false;render();}
   });
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&!drag)render();});
+  /* The page itself must never sit scrolled: that lifts the tab bar off the bottom of the screen.
+     An iPhone pushes the page up to keep a text field above the keyboard, and can leave it there after the keyboard closes. */
+  var typing=function(){
+    var a=document.activeElement,tag=a&&a.tagName;
+    if(tag==='TEXTAREA')return true;
+    return tag==='INPUT'&&!/^(checkbox|radio|button|submit|file|range|color)$/.test(a.type);
+  };
+  var settle=function(){
+    if(typing())return;
+    var vv=window.visualViewport,el=document.scrollingElement||document.documentElement;
+    if(window.scrollX||window.scrollY||el.scrollTop||document.body.scrollTop||(vv&&(vv.offsetTop||vv.offsetLeft))){
+      window.scrollTo(0,0);el.scrollTop=0;document.body.scrollTop=0;
+    }
+  };
+  var settleSoon=function(){setTimeout(settle,60);setTimeout(settle,350);};
+  document.addEventListener('focusout',settleSoon);
+  window.addEventListener('scroll',settle,{passive:true});
+  window.addEventListener('pageshow',settleSoon);
+  window.addEventListener('orientationchange',settleSoon);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)settleSoon();});
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize',settleSoon);
+    window.visualViewport.addEventListener('scroll',function(){if(!typing())settleSoon();});
+  }
   setInterval(function(){if(S.seenToday&&todayStr()!==S.seenToday&&$('shade').hidden)render();},60000);
   $('data-btn').addEventListener('click',function(e){openDataSheet(e.currentTarget);});
   var key=$('key');
